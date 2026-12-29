@@ -1,5 +1,7 @@
 """Supabase access token verification (JWKS, with legacy HS256 support)."""
-
+from fastapi.concurrency import run_in_threadpool
+from postgrest.exceptions import APIError
+from app.db.supabase_client import supabase
 import asyncio
 import time
 from typing import Any
@@ -104,10 +106,15 @@ async def get_current_user(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise _unauthorized()
     user_id = await verify_access_token(credentials.credentials)
-    factory = get_session_factory()
-    async with factory() as session:
-        result = await session.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
+    try:
+        result = await run_in_threadpool(
+            lambda: supabase.table("users").select("id, email, fullname, department, bio")
+            .eq("id", str(user_id)).execute()
+        )
+    except APIError as e:
+        print("Error", e.code, e.message, )
+        raise HTTPException(status_code=502, detail="Could not load your profile")
+    user = User(**result.data[0]) if result.data else None
     if user is None:
         raise HTTPException(status_code=403, detail="Application profile is unavailable")
     return user
