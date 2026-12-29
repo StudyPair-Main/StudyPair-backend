@@ -32,7 +32,7 @@ CREATE TABLE public.study_requests (
     CHECK (max_members >= 2 AND max_members <= 4),
   status text NOT NULL DEFAULT 'open'
     CHECK (status = ANY (
-      ARRAY['open', 'matched', 'cancelled']
+      ARRAY['open', 'matched', 'in_progress', 'completed', 'cancelled']
     )),
   started_at timestamp with time zone,
   ended_at timestamp with time zone,
