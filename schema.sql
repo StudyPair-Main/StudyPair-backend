@@ -15,6 +15,7 @@ CREATE TABLE public.topics (
   description text,
   created_by uuid,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
+  category text,
   CONSTRAINT topics_pkey PRIMARY KEY (id),
   CONSTRAINT topics_created_by_fkey
     FOREIGN KEY (created_by) REFERENCES public.users(id)
