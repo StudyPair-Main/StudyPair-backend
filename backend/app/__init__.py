@@ -1,0 +1,1 @@
+"""StudyPair API application."""
