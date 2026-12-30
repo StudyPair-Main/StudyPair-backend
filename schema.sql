@@ -68,6 +68,46 @@ CREATE TABLE public.checklist_items (
     FOREIGN KEY (request_id) REFERENCES public.study_requests(id)
 );
 
+CREATE TABLE public.questions (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  request_id uuid NOT NULL,
+  topic_id uuid NOT NULL,
+  question_number integer NOT NULL
+    CHECK (question_number BETWEEN 1 AND 5),
+  question text NOT NULL,
+  options jsonb NOT NULL
+    CHECK (
+      CASE
+        WHEN jsonb_typeof(options) = 'array' THEN jsonb_array_length(options) = 4
+        ELSE false
+      END
+    ),
+  correct_option integer NOT NULL
+    CHECK (correct_option BETWEEN 0 AND 3),
+  explanation text NOT NULL,
+  CONSTRAINT questions_pkey PRIMARY KEY (id),
+  CONSTRAINT questions_request_id_question_number_key UNIQUE (request_id, question_number),
+  CONSTRAINT questions_request_id_fkey
+    FOREIGN KEY (request_id) REFERENCES public.study_requests(id) ON DELETE CASCADE,
+  CONSTRAINT questions_topic_id_fkey
+    FOREIGN KEY (topic_id) REFERENCES public.topics(id)
+);
+
+CREATE TABLE public.attempts (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  request_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  score integer NOT NULL CHECK (score >= 0 AND score <= total_questions),
+  total_questions integer NOT NULL CHECK (total_questions > 0),
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT attempts_pkey PRIMARY KEY (id),
+  CONSTRAINT attempts_request_id_user_id_key UNIQUE (request_id, user_id),
+  CONSTRAINT attempts_request_id_fkey
+    FOREIGN KEY (request_id) REFERENCES public.study_requests(id) ON DELETE CASCADE,
+  CONSTRAINT attempts_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES public.users(id)
+);
+
 CREATE TABLE public.messages (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   request_id uuid NOT NULL,
