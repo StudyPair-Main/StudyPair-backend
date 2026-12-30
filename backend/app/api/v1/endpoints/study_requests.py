@@ -1,13 +1,17 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from postgrest.exceptions import APIError
 
 from app.core.security import get_current_user
 from app.db.models.user import User
 from app.db.supabase_client import supabase
-from app.schemas.study_request import StudyRequestCreate, StudyRequestOut
+from app.schemas.study_request import (
+    StudyRequestCreate,
+    StudyRequestOut,
+    StudyRequestStatusFilter,
+)
 
 router = APIRouter(prefix="/study-requests", tags=["study requests"])
 
@@ -121,16 +125,35 @@ def create_study_request(
     return _load_rooms([room])[0]
 
 
-@router.get("", response_model=list[StudyRequestOut], summary="List open study rooms")
-def list_study_requests():
+@router.get("", response_model=list[StudyRequestOut], summary="List and search study rooms")
+def list_study_requests(
+    search: str | None = Query(default=None, max_length=200),
+    status: StudyRequestStatusFilter = Query(default="open"),
+):
+    query = supabase.table("study_requests").select("*")
+    if status != "all":
+        query = query.eq("status", status)
+
+    term = (search or "").strip()
     try:
-        result = (
-            supabase.table("study_requests")
-            .select("*")
-            .eq("status", "open")
-            .order("start_time")
-            .execute()
-        )
+        if term:
+            escaped_term = term.replace("\\", "\\\\").replace('"', '\\"')
+            pattern = f'"%{escaped_term}%"'
+            topic_result = (
+                supabase.table("topics")
+                .select("id")
+                .or_(
+                    f"name.ilike.{pattern},description.ilike.{pattern},"
+                    f"course.ilike.{pattern},category.ilike.{pattern}"
+                )
+                .execute()
+            )
+            topic_ids = [topic["id"] for topic in topic_result.data]
+            if not topic_ids:
+                return []
+            query = query.in_("topic_id", topic_ids)
+
+        result = query.order("start_time").execute()
     except APIError:
         raise HTTPException(status_code=502, detail="Could not load study rooms") from None
     return _load_rooms(result.data)

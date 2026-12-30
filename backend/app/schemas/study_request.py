@@ -39,6 +39,9 @@ class StudyRequestMember(BaseModel):
 
 
 StudyRequestStatus = Literal["open", "matched", "in_progress", "completed", "cancelled"]
+StudyRequestStatusFilter = Literal[
+    "all", "open", "matched", "in_progress", "completed", "cancelled"
+]
 
 
 class StudyRequestOut(BaseModel):
