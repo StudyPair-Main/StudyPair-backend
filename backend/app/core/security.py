@@ -39,7 +39,7 @@ async def _get_signing_key(kid: str) -> dict[str, Any] | None:
         return None
 
     async with _jwks_lock:
-        if time.monotonic() - _jwks_cached_at >= _JWKS_TTL_SECONDS:
+        if not _jwks or time.monotonic() - _jwks_cached_at >= _JWKS_TTL_SECONDS:
             endpoint = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
             try:
                 async with httpx.AsyncClient(timeout=5.0) as client:
