@@ -15,6 +15,7 @@ CREATE TABLE public.topics (
   description text,
   created_by uuid,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
+  category text,
   CONSTRAINT topics_pkey PRIMARY KEY (id),
   CONSTRAINT topics_created_by_fkey
     FOREIGN KEY (created_by) REFERENCES public.users(id)
@@ -31,7 +32,7 @@ CREATE TABLE public.study_requests (
     CHECK (max_members >= 2 AND max_members <= 4),
   status text NOT NULL DEFAULT 'open'
     CHECK (status = ANY (
-      ARRAY['open', 'matched', 'cancelled']
+      ARRAY['open', 'matched', 'in_progress', 'completed', 'cancelled']
     )),
   started_at timestamp with time zone,
   ended_at timestamp with time zone,
