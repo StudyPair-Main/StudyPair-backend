@@ -129,12 +129,15 @@ def create_study_request(
 def list_study_requests(
     search: str | None = Query(default=None, max_length=200),
     status: StudyRequestStatusFilter = Query(default="open"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ):
     query = supabase.table("study_requests").select("*")
     if status != "all":
         query = query.eq("status", status)
 
     term = (search or "").strip()
+    start = (page - 1) * page_size
     try:
         if term:
             escaped_term = term.replace("\\", "\\\\").replace('"', '\\"')
@@ -153,18 +156,28 @@ def list_study_requests(
                 return []
             query = query.in_("topic_id", topic_ids)
 
-        result = query.order("start_time").execute()
+        result = (
+            query.order("start_time")
+            .order("id")
+            .range(start, start + page_size - 1)
+            .execute()
+        )
     except APIError:
         raise HTTPException(status_code=502, detail="Could not load study rooms") from None
     return _load_rooms(result.data)
 
 
 @router.get("/mine", response_model=list[StudyRequestOut], summary="List my study rooms")
-def list_my_study_requests(current_user: User = Depends(get_current_user)):
+def list_my_study_requests(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+):
     user_id = str(current_user.id)
+    start = (page - 1) * page_size
     try:
         created_result = (
-            supabase.table("study_requests").select("*").eq("user_id", user_id).execute()
+            supabase.table("study_requests").select("id").eq("user_id", user_id).execute()
         )
         membership_result = (
             supabase.table("request_members")
@@ -177,13 +190,18 @@ def list_my_study_requests(current_user: User = Depends(get_current_user)):
         if not request_ids:
             return []
         room_result = (
-            supabase.table("study_requests").select("*").in_("id", list(request_ids)).execute()
+            supabase.table("study_requests")
+            .select("*")
+            .in_("id", list(request_ids))
+            .order("created_at", desc=True)
+            .order("id")
+            .range(start, start + page_size - 1)
+            .execute()
         )
     except APIError:
         raise HTTPException(status_code=502, detail="Could not load your study rooms") from None
 
-    rows = sorted(room_result.data, key=lambda row: row["created_at"], reverse=True)
-    return _load_rooms(rows)
+    return _load_rooms(room_result.data)
 
 
 @router.get("/{request_id}", response_model=StudyRequestOut, summary="Get a study room")
