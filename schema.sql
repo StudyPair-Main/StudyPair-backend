@@ -57,6 +57,17 @@ CREATE TABLE public.request_members (
     FOREIGN KEY (user_id) REFERENCES public.users(id)
 );
 
+CREATE TABLE public.checklist_items (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  request_id uuid NOT NULL,
+  title text NOT NULL,
+  done boolean NOT NULL DEFAULT false,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT checklist_items_pkey PRIMARY KEY (id),
+  CONSTRAINT checklist_items_request_id_fkey
+    FOREIGN KEY (request_id) REFERENCES public.study_requests(id)
+);
+
 CREATE TABLE public.messages (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   request_id uuid NOT NULL,
