@@ -1,3 +1,4 @@
+import datetime
 import json
 import logging
 from uuid import UUID
@@ -20,6 +21,13 @@ from app.schemas.quiz import (
     QuizSubmitIn,
     QuizSubmitOut,
 )
+
+from pydantic import BaseModel
+
+
+class QuizAttemptResponse(BaseModel):
+    attempt: QuizAttemptOut | None = None
+    answers: list[dict] = []
 
 router = APIRouter(prefix="/study-requests", tags=["study room quizzes"])
 
@@ -117,6 +125,29 @@ def _quiz_source(request_id: UUID, topic_id: str) -> dict[str, str | list[str]]:
         "checklist_items": completed_items,
     }
 
+def _raise_already_submitted(request_id: UUID, user_id: str) -> None:
+    attempt = None
+    try:
+        existing = (
+            supabase.table("attempts")
+            .select("id, request_id, user_id, score, total_questions, created_at")
+            .eq("request_id", str(request_id))
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            attempt = existing.data[0]
+    except APIError:
+        pass
+
+    raise HTTPException(
+        status_code=409,
+        detail={
+            "message": "You have already submitted this quiz",
+            "attempt": attempt,
+        },
+    )
 
 def _gemini_response_schema() -> dict:
     """Build a response schema accepted by Gemini's Developer API."""
@@ -233,6 +264,36 @@ def generate_study_request_quiz(
 
 
 @router.get(
+    "/{request_id}/quiz/attempt",
+    response_model=QuizAttemptResponse,
+    summary="Get the current user's saved quiz attempt",
+)
+def get_study_request_quiz_attempt(
+    request_id: UUID,
+    current_user: User = Depends(get_current_user),
+):
+    _require_completed_room_member(request_id, current_user)
+    try:
+        result = (
+            supabase.table("attempts")
+            .select("id, request_id, user_id, score, total_questions, created_at")
+            .eq("request_id", str(request_id))
+            .eq("user_id", str(current_user.id))
+            .limit(1)
+            .execute()
+        )
+    except APIError:
+        raise HTTPException(status_code=502, detail="Could not load the quiz attempt") from None
+
+    if not result.data:
+        return QuizAttemptResponse(attempt=None, answers=[])
+
+    return QuizAttemptResponse(
+        attempt=QuizAttemptOut(**result.data[0]),
+        answers=[],
+    )
+
+@router.get(
     "/{request_id}/quiz",
     response_model=QuizOut,
     summary="Get quiz questions and choices",
@@ -271,7 +332,7 @@ def submit_study_request_quiz(
     except APIError:
         raise HTTPException(status_code=502, detail="Could not check the quiz attempt") from None
     if prior_attempt.data:
-        raise HTTPException(status_code=409, detail="You have already submitted this quiz")
+        _raise_already_submitted(request_id, user_id)
 
     questions = _load_questions(request_id, include_answers=True)
     if len(questions) != 5:
@@ -310,7 +371,7 @@ def submit_study_request_quiz(
         )
     except APIError as error:
         if getattr(error, "code", None) == "23505":
-            raise HTTPException(status_code=409, detail="You have already submitted this quiz") from None
+            _raise_already_submitted(request_id, user_id)
         raise HTTPException(status_code=502, detail="Could not save the quiz attempt") from None
     if not attempt_result.data:
         raise HTTPException(status_code=502, detail="Could not save the quiz attempt")
